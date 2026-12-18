@@ -13,9 +13,10 @@ This repo also records one approach that did not ship, and why. The reasoning
 travels with the code on purpose: if you are considering the same three delivery
 routes, you should not have to rediscover why two of them fail.
 
-## Why these two tools
+## Why these tools
 
-Both exist to answer a question Home Assistant's own tooling will not.
+The native Home Assistant tools exist to answer a question Home Assistant's own
+tooling will not.
 
 A reference to an entity that no longer exists does not produce an error. The
 YAML still validates, Home Assistant still loads it, an automation trigger
@@ -134,7 +135,7 @@ node may be slow; pass specific node ids for a faster check. Boot time is
 derived from uptime and is approximate within the device's reporting interval.
 See `--help` for all options.
 
-## The two tools
+## The native tools
 
 Both are read-only and served over Home Assistant's native LLM platform.
 
