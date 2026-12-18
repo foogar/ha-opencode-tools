@@ -2,7 +2,8 @@
 
 Read-only Home Assistant tools for AI coding agents, shipped as a native
 `llm.py` integration. Two working tools, one parked, and the reasoning behind
-each.
+each. A standalone Matter node diagnostics script is documented under
+[Matter node diagnostics](#matter-node-diagnostics).
 
 > **Written with AI assistance.** The code in this repository was authored with
 > OpenCode, an AI coding agent, and is disclosed as such. Disclosure is
@@ -72,13 +73,66 @@ node scripts/find-entity-references.mjs lock.front_door
 | `lib/entity-references.js` | The JavaScript original the Python was verified against |
 | `lib/entity-rename.js` | Plan/apply logic for a guarded entity-registry rename |
 | `scripts/find-entity-references.mjs` | CLI over the scanner |
+| `scripts/matter_attrs.py` | Standalone Matter node diagnostics over the matter-server WebSocket (stdlib only) |
 | `test/` | Vitest coverage for the JavaScript |
 
 ```sh
 npm test                                # 28 Vitest tests
 ./native/run-tests.sh                   # 80 unittest tests
 node scripts/find-entity-references.mjs lock.front_door
+python3 scripts/matter_attrs.py
 ```
+
+## Matter node diagnostics
+
+`scripts/matter_attrs.py` is a standalone, read-only script for a blind spot in
+Home Assistant itself: a Matter node's reboot count, uptime, boot reason and
+firmware live in the General Diagnostics and Basic Information clusters, and
+Home Assistant exposes none of them as entities or attributes. The matter-server
+add-on can read them over its own WebSocket (`core-matter-server:5580/ws` by
+default).
+
+Python standard library only — no install, no credentials, no Home Assistant API
+access. It sends `start_listening` and `read_attribute` and nothing else. Run it
+wherever the matter-server WebSocket is reachable: from an add-on on the
+Supervisor network the default host works; from a laptop, expose the port and
+pass `--host` / `--port` (or set `MATTER_WS_HOST` / `MATTER_WS_PORT`).
+
+```sh
+python3 scripts/matter_attrs.py                 # every node the server knows
+python3 scripts/matter_attrs.py 13 14            # selected node ids
+python3 scripts/matter_attrs.py -p 0/51/2 14     # arbitrary attribute path(s)
+python3 scripts/matter_attrs.py --json 13
+python3 scripts/matter_attrs.py --host 192.168.1.10 13
+```
+
+Default attribute paths:
+
+| Path | Attribute | Meaning |
+|---|---|---|
+| `0/51/1` | RebootCount | Best-effort reset count since factory reset |
+| `0/51/2` | UpTime | Seconds since boot |
+| `0/51/3` | TotalOperationalHours | Operational hours since factory reset |
+| `0/51/4` | BootReason | `1` power-on, `2` brownout, `3` software watchdog, `4` software update, `5` software reset, `6` hardware watchdog |
+| `0/40/10` | SoftwareVersionString | Firmware version |
+| `0/40/3` | ProductName | Basic Information cluster 0x28 |
+
+Example output:
+
+```
+now 2026-01-01 12:00:00Z
+node  14  Example Lamp       fw 1.0.0    reboots 5     uptime 7h26m    booted 2026-01-01 04:34:00Z  reason power-on     op_hours 12
+```
+
+With no node ids, every node the server reports is queried. An unavailable or
+unresponsive node falls back to the cached subscription values from
+`start_listening` when present, marked `[unavailable; cached: ...]` or
+`[cached: ...]` in the text output and exposed as `available` / `cached_paths`
+in `--json`; a failed read with no cached value shows `timeout` or `ERR`. A
+sleeping node can take up to `--timeout` seconds to answer, so querying every
+node may be slow; pass specific node ids for a faster check. Boot time is
+derived from uptime and is approximate within the device's reporting interval.
+See `--help` for all options.
 
 ## The two tools
 
