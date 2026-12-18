@@ -364,5 +364,6 @@ You may copy `references.py` or `scanner.py` into your own project if that is ea
 ## Acknowledgements
 
 - Built with [OpenCode](https://opencode.ai/) — an AI coding agent.
+- **Consumed via [magnusoverli/opencode](https://github.com/magnusoverli/opencode) Home Assistant add-on** — bridges OpenCode to HA's native MCP endpoint (`/api/mcp/assist`). Any MCP client can use these tools; this add-on is the recommended path for HA users.
 - Home Assistant's native `llm.py` platform for tool delivery.
 - `matter-server` WebSocket API for Matter diagnostics.
