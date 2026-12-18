@@ -105,7 +105,7 @@ docs: update Matter diagnostics attribute table
 
 - **Bugs:** Include HA version, tool invoked, input given, expected vs actual output.
 - **Design questions:** Open a Discussion — the principles above are the framework for evaluation.
-- **Security:** If you find a way the tools could read secrets or mutate state unexpectedly, email the maintainer directly (see `manifest.json` codeowners).
+- **Security:** If you find a way the tools could read secrets or mutate state unexpectedly, open a GitHub issue or contact the maintainer via GitHub (see `manifest.json` codeowners).
 
 ---
 

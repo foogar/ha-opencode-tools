@@ -53,12 +53,20 @@ ha core restart
 # 4. Verify: tools appear on /api/mcp/assist for your AI agent
 ```
 
-**Standalone CLI (no Home Assistant install needed):**
+> ⚠️ **A Core restart is mandatory.** Adding a new integration does not load on `reload_all` or `reload_core_config` — both succeed and neither loads it. This is the single most common reason a correctly installed tool appears to be missing.
+
+> ⚠️ **A new agent session is needed to see the tools.** After the Core restart, any AI agent connected to the native MCP endpoint (`/api/mcp/assist`) must start a fresh session to pick up the newly registered tools.
+
+> ⚠️ **The tools will not appear on every MCP surface, and that is not a misconfiguration.** A native `llm.py` provider is served through Home Assistant's *native* MCP endpoint (`/api/mcp/assist`). An add-on's own MCP server keeps a separate tool registry and cannot reach it. Seeing the tool on one surface and not another is expected.
+
+**Standalone CLI (requires Node.js ≥18):**
 
 ```bash
 # Find which config files reference an entity
 node scripts/find-entity-references.mjs lock.front_door
 ```
+
+The CLI scans `/homeassistant` by default. On a machine without that path, pass `--config-dir /path/to/config`.
 
 **Matter Diagnostics (standalone, no HA required):**
 
@@ -75,7 +83,7 @@ python3 scripts/matter_attrs.py
 |------|------|--------|-------------|
 | `ha_dev_tools__find_entity_references` | Native (MCP) | ✅ Shipped | Given entity IDs, reports which configuration files name them (with line numbers). Use before rename/delete. |
 | `ha_dev_tools__find_dangling_references` | Native (MCP) | ✅ Shipped | Reports configuration pointing at entity IDs that don't exist: triggers that never fire, unavailable cards, typos. |
-| `ha_dev_tools__rename_entity` | Native (MCP) | 🚫 Parked | Complete logic, tested, but no safe delivery route to tool catalog yet. |
+| `ha_dev_tools__rename_entity` | Not delivered | 🚫 Parked | Complete logic, tested, but no safe delivery route to tool catalog yet. |
 | `find-entity-references.mjs` | CLI (Node.js) | ✅ Shipped | Standalone equivalent of `find_entity_references`. Zero install, runs anywhere with Node ≥18. |
 | `matter_attrs.py` | CLI (Python) | ✅ Shipped | Standalone Matter node diagnostics: reboot count, uptime, boot reason, firmware via matter-server WebSocket. |
 
@@ -116,8 +124,6 @@ python3 scripts/matter_attrs.py
    - Tools appear in your agent's session tool catalog (on `/api/mcp/assist`)
    - Calling either tool gives the same answer as the standalone CLI
 
-> ⚠️ **A Core restart is mandatory.** Adding a new integration does not load on `reload_all` or `reload_core_config` — both succeed and neither loads it. This is the single most common reason a correctly installed tool appears to be missing.
-
 ### Standalone CLI
 
 No installation required. Requires Node.js ≥18.
@@ -126,6 +132,8 @@ No installation required. Requires Node.js ≥18.
 # From the repo root
 node scripts/find-entity-references.mjs <entity_id> [entity_id...]
 ```
+
+The CLI defaults to scanning `/homeassistant`. On a machine without that path, use `--config-dir /path/to/config`.
 
 ---
 
@@ -145,11 +153,11 @@ Returns: configuration files referencing each entity, with line numbers.
 
 **`ha_dev_tools__find_dangling_references`**
 ```json
-{
-  "config_dir": "/config"  // optional, defaults to HA config dir
-}
+{}
 ```
 Returns: configuration entries (triggers, cards, etc.) pointing to non-existent entity IDs.
+
+> **Note on exposure gating:** The native LLM platform uses `LLM_API_ASSIST` and `async_should_expose` for tools that act on entities. A tool whose input is a file path does not touch entities, and it is served on the Assist endpoint without issue.
 
 ### CLI Tool
 
@@ -160,8 +168,14 @@ node scripts/find-entity-references.mjs lock.front_door
 # Multiple entities
 node scripts/find-entity-references.mjs light.living_room switch.kitchen sensor.temp
 
-# Output is JSON by default; use --format for alternatives
-node scripts/find-entity-references.mjs lock.front_door --format text
+# Output is text by default; use --format for JSON
+node scripts/find-entity-references.mjs lock.front_door --format json
+
+# Custom config directory (default: /homeassistant)
+node scripts/find-entity-references.mjs --config-dir /path/to/config lock.front_door
+
+# Help
+node scripts/find-entity-references.mjs --help
 ```
 
 ### Matter Node Diagnostics
@@ -202,7 +216,12 @@ now 2026-01-01 12:00:00Z
 node  14  Example Lamp       fw 1.0.0    reboots 5     uptime 7h26m    booted 2026-01-01 04:34:00Z  reason power-on     op_hours 12
 ```
 
-Unavailable nodes fall back to cached subscription values from `start_listening`, marked `[unavailable; cached: ...]` or `[cached: ...]`. See `--help` for all options.
+**Important caveats:**
+- A sleeping node can take up to `--timeout` seconds to answer, so querying every node may be slow; pass specific node ids for a faster check.
+- `read_attribute` polls the device. If a read fails or times out, the cached subscription value from `start_listening` is used when available and marked `cached` in the text output (and in `cached_paths` in JSON). A failed read with no cached value shows `timeout` or `ERR`.
+- Boot timestamps are derived from uptime and are approximate within the device's reporting interval.
+
+See `--help` for all options.
 
 ---
 
@@ -267,7 +286,7 @@ Three delivery routes were explored. Two fail on blockers; the third was decline
 | Route | Status | Blocker |
 |-------|--------|---------|
 | **Patch built-in MCP server** | ❌ Failed | Requires editing `index.js` inside a published image → shadowing that file forever. Upstream adds tools constantly; change lands in `TOOLS` array and dispatch switch — exactly where conflicts occur. |
-| **External local MCP server** (`external_mcp_config`) | ❌ **Blocked by upstream bug** | Add-on's `init-opencode` runs `chmod 700 /data/.config/opencode` on *every* start. Local MCP server runs as uid 60000 and must exec under `/data/.config/opencode/bin/`. Child cannot traverse 0700 parent → spawn fails with `EACCES` even though config validation passes. Loosening to 0711 works but mode resets on restart → recurring papercut. |
+| **External local MCP server** (`external_mcp_config`) | ❌ **Blocked by upstream bug** | Add-on's `init-opencode` runs `chmod 700 /data/.config/opencode` on *every* start. Local MCP server runs as uid 61000 and must exec under `/data/.config/opencode/bin/`. Child cannot traverse 0700 parent → spawn fails with `EACCES` even though config validation passes. Loosening to 0711 works but mode resets on restart → recurring papercut. |
 | **Startup hook running root HTTP server** | 🚫 **Declined** | Not a blocker — a judgement call. Running an unauthenticated listener as root on every start is a large blast radius for a convenience tool. Declined rather than attempted. |
 
 > **Route 2 is worth reporting upstream:** Any Home Assistant install with 0700 `/data/.config/opencode` cannot use the documented `type: "local"` external MCP path at all. The tool is blocked on someone else's bug — the piece most likely to change.
@@ -301,7 +320,8 @@ ha-opencode-tools/
 │   ├── entity-references.test.js
 │   ├── entity-rename.test.js
 │   └── find-entity-references-cli.test.js
-├── .github/                         # GitHub workflows (if any)
+├── .github/                         # GitHub workflows
+├── CONTRIBUTING.md                  # Contributing guidelines
 ├── LICENSE                          # MIT
 ├── package.json                     # Node.js project config (vitest only)
 └── README.md                        # This file
